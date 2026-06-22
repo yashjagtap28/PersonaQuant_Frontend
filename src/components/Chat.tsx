@@ -12,51 +12,21 @@ import {
   faClipboardList,
 } from "@fortawesome/free-solid-svg-icons";
 import { TradingViewWidget } from "./TradingViewWidget";
+import type { Message, AgentCard, ToolDetails } from "@/lib/chatStorage";
 
 // Props interface for Chat component
 interface ChatProps {
   darkMode: boolean;
+  messages: Message[];
+  setMessages: React.Dispatch<React.SetStateAction<Message[]>>;
+  loading: boolean;
+  setLoading: React.Dispatch<React.SetStateAction<boolean>>;
   onMessageSent?: () => void;
   onToolsCompleted?: () => void;
 }
 
-interface AgentCard {
-  id: string;
-  runId: string;
-  title: string;
-  tools: {
-    name: string;
-    duration?: number;
-    startTime?: number;
-    args?: any;
-    result?: any;
-  }[];
-  content: string;
-  taskDescription?: string;
-  startTime?: number;
-  totalDuration?: number;
-}
-
-interface ToolDetails {
-  name: string;
-  args?: any;
-  result?: any;
-  duration?: number;
-  agent: string;
-}
-
-interface Message {
-  type: "user" | "ai-processing" | "ai-response";
-  content: string;
-  cards?: AgentCard[];
-  finalCard?: { title: string; content: string; tickers?: string[] };
-  tickers?: string[];
-}
-
-export function Chat({ darkMode, onMessageSent, onToolsCompleted }: ChatProps) {
+export function Chat({ darkMode, messages, setMessages, loading, setLoading, onMessageSent, onToolsCompleted }: ChatProps) {
   const [input, setInput] = useState("");
-  const [messages, setMessages] = useState<Message[]>([]);
-  const [loading, setLoading] = useState(false);
   const [expandedCards, setExpandedCards] = useState<{
     [key: string]: boolean;
   }>({});
@@ -69,7 +39,7 @@ export function Chat({ darkMode, onMessageSent, onToolsCompleted }: ChatProps) {
 
   // Typewriter effect for card content
   useEffect(() => {
-    messages.forEach((msg) => {
+    messages.forEach((msg, msgIndex) => {
       if (msg.type === 'ai-response' || msg.type === 'ai-processing') {
         msg.cards?.forEach((card) => {
           // Task description animation
@@ -138,33 +108,34 @@ export function Chat({ darkMode, onMessageSent, onToolsCompleted }: ChatProps) {
           }
         });
         
-        if (msg.finalCard?.content && contentTrackerRef.current['final-card'] !== msg.finalCard.content) {
-          if (intervalsRef.current['final-card']) {
-            clearInterval(intervalsRef.current['final-card']);
+        const fcKey = `final-card-${msgIndex}`;
+        if (msg.finalCard?.content && contentTrackerRef.current[fcKey] !== msg.finalCard.content) {
+          if (intervalsRef.current[fcKey]) {
+            clearInterval(intervalsRef.current[fcKey]);
           }
           
-          contentTrackerRef.current['final-card'] = msg.finalCard.content;
+          contentTrackerRef.current[fcKey] = msg.finalCard.content;
           const words = msg.finalCard.content.split(' ');
           let currentIndex = 0;
           
           flushSync(() => {
-            setDisplayedContent((prev) => ({ ...prev, 'final-card': '' }));
+            setDisplayedContent((prev) => ({ ...prev, [fcKey]: '' }));
           });
           
-          intervalsRef.current['final-card'] = setInterval(() => {
+          intervalsRef.current[fcKey] = setInterval(() => {
             currentIndex += 2;
             if (currentIndex <= words.length) {
               setDisplayedContent((prev) => ({
                 ...prev,
-                'final-card': words.slice(0, currentIndex).join(' '),
+                [fcKey]: words.slice(0, currentIndex).join(' '),
               }));
             } else {
               setDisplayedContent((prev) => ({
                 ...prev,
-                'final-card': words.join(' '),
+                [fcKey]: words.join(' '),
               }));
-              clearInterval(intervalsRef.current['final-card']);
-              delete intervalsRef.current['final-card'];
+              clearInterval(intervalsRef.current[fcKey]);
+              delete intervalsRef.current[fcKey];
             }
           }, 15);
         }
@@ -397,7 +368,7 @@ export function Chat({ darkMode, onMessageSent, onToolsCompleted }: ChatProps) {
     // Send message to backend API
     try {
       const eventSource = new EventSource(
-        `https://pqbackend-2psf.onrender.com/api/chat?prompt=${encodeURIComponent(
+        `http://localhost:8000/api/chat?prompt=${encodeURIComponent(
           userMessage
         )}`
       );
@@ -1205,18 +1176,26 @@ export function Chat({ darkMode, onMessageSent, onToolsCompleted }: ChatProps) {
                               }`}
                             >
                               {(() => {
+                              const fcKey = `final-card-${i}`;
                               try {
-                                return displayedContent['final-card'] !== undefined ? (
+                                return displayedContent[fcKey] !== undefined ? (
                                   <ReactMarkdown
                                     remarkPlugins={[remarkGfm]}
                                     components={markdownComponents}
                                   >
-                                    {displayedContent['final-card'].replace(
+                                    {displayedContent[fcKey].replace(
                                       /\n/g,
                                       "  \n"
                                     )}
                                   </ReactMarkdown>
-                                ) : null;
+                                ) : (
+                                  <ReactMarkdown
+                                    remarkPlugins={[remarkGfm]}
+                                    components={markdownComponents}
+                                  >
+                                    {msg.finalCard.content.replace(/\n/g, "  \n")}
+                                  </ReactMarkdown>
+                                );
                               } catch (error) {
                                 console.error("Markdown render error:", error);
                                 return (
